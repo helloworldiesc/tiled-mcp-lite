@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.helloworldiesc/tiled-mcp-lite",
+  "title": "Tiled MCP Lite",
+  "description": "Inspect, render and validate Tiled maps (.tmx/.tmj): layers, objects, tilesets and terrain sets.",
+  "version": "1.0.0",
+  "repository": {
+    "url": "https://github.com/helloworldiesc/tiled-mcp-lite",
+    "source": "github"
+  },
+  "websiteUrl": "https://strelizas.itch.io/tiled-mcp",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/helloworldiesc/tiled-mcp-lite/releases/download/v1.0.0/Tiled-MCP-Lite-v1.0.0.mcpb",
+      "fileSha256": "b5dba1dc077c22baadd68744afbf4845cd62cd4589556d53c10a335b4fbd4554",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "TILED_MAP",
+          "description": "Optional: path to the .tmx or .tmj map to open by default",
+          "isRequired": false,
+          "format": "filepath"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "tiled-mcp-lite",
+  "version": "1.0.0",
+  "description": "Read-only MCP server to inspect, render and validate Tiled maps",
+  "main": "src/server.js",
+  "bin": {
+    "tiled-mcp": "src/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "license": "MIT"
+}
