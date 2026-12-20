@@ -13,7 +13,7 @@ try { ops = require("./ops"); } catch (e) { if (e.code !== "MODULE_NOT_FOUND") t
 const EDITION = ops ? "full" : "lite";
 const STORE_URL = "https://strelizas.itch.io/tiled-mcp";
 
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 let map = null;
 
 function getMap(args) {
@@ -61,6 +61,50 @@ const flipProps = {
 };
 const propsArg = S("object", "Custom properties: {\"name\": value}. Type is inferred (int, float, bool, string); for others pass {\"type\": \"color\"|\"file\"|\"object\", \"value\": ...}. null removes a property.");
 
+// Check and gently coerce arguments against a tool's schema, so a confused client gets a
+// clear message instead of an odd result: numbers for names become strings, "3" becomes 3,
+// "true" becomes true, null means "not given". Unknown argument names are refused.
+function typeOf(v) {
+  if (v === null || v === undefined) return "null";
+  if (Array.isArray(v)) return "array";
+  if (typeof v === "number") return Number.isInteger(v) ? "integer" : "number";
+  return typeof v;
+}
+function coerce(v, schema, where) {
+  const types = [].concat(schema.type || []);
+  if (!types.length) return v;
+  let t = typeOf(v);
+  const accepts = (x) => types.includes(x) || (x === "integer" && types.includes("number"));
+  if (!accepts(t)) {
+    if (t === "string" && v.trim() !== "" && !isNaN(Number(v)) && (accepts(typeOf(Number(v))))) v = Number(v);
+    else if (t === "string" && /^(true|false)$/i.test(v) && types.includes("boolean")) v = /^true$/i.test(v);
+    else if ((t === "integer" || t === "number") && types.includes("string")) v = String(v);
+    else if (t === "number" && types.includes("integer") && Number.isFinite(v)) throw new Error(`${where} must be a whole number, got ${v}`);
+    else throw new Error(`${where} must be ${types.join(" or ").replace("integer", "a whole number").replace("array", "a list").replace("object", "an object {...}")}, got ${t === "null" ? "null" : t === "array" ? "a list" : t === "object" ? "an object" : JSON.stringify(v)}`);
+    t = typeOf(v);
+  }
+  if ((t === "integer" || t === "number") && !Number.isFinite(v)) throw new Error(`${where} must be a finite number`);
+  if (schema.enum && !schema.enum.includes(v)) throw new Error(`${where} must be one of: ${schema.enum.join(", ")}`);
+  if (t === "array") {
+    if (schema.minItems !== undefined && v.length < schema.minItems) throw new Error(`${where} needs ${schema.minItems === schema.maxItems ? "exactly" : "at least"} ${schema.minItems} items, got ${v.length}`);
+    if (schema.maxItems !== undefined && v.length > schema.maxItems) throw new Error(`${where} takes at most ${schema.maxItems} items, got ${v.length}`);
+    if (schema.items) v = v.map((x, i) => coerce(x, schema.items, `${where}[${i}]`));
+  }
+  return v;
+}
+function checkArgs(tool, args) {
+  if (typeOf(args) !== "object") throw new Error("Arguments must be an object {...}");
+  const props = tool.inputSchema.properties || {};
+  const out = {};
+  for (const [k, v] of Object.entries(args)) {
+    if (!(k in props)) throw new Error(`${tool.name} has no argument "${k}". Arguments: ${Object.keys(props).join(", ")}`);
+    if (v === null || v === undefined) continue;
+    out[k] = coerce(v, props[k], `"${k}"`);
+  }
+  for (const r of tool.inputSchema.required || []) if (out[r] === undefined || out[r] === "") throw new Error(`${tool.name} needs "${r}"`);
+  return out;
+}
+
 function text(s) { return { text: s }; }
 const text_ = text;
 
@@ -84,7 +128,7 @@ const tools = [
         tileset: S("string", "A .tsx/.tsj tileset or a PNG image, relative to the new map"), tilesetName: S("string", "Name for a tileset made from a PNG"),
         orientation: S("string", "orthogonal (default) or isometric", { enum: ["orthogonal", "isometric"] }),
         layers: S("array", "Tile layer names, bottom first (default [\"Ground\"])", { items: { type: "string" } }),
-        objectLayer: S("boolean", "Add an object layer named Objects (default true)"), overwrite: S("boolean", "Replace an existing file"),
+        objectLayer: S("boolean", "Add an object layer named Objects (default true)"), objectLayerName: S("string", "Name of that object layer (default Objects)"), overwrite: S("boolean", "Replace an existing file"),
       },
       required: ["path"],
     },
@@ -211,7 +255,7 @@ const tools = [
     description: "Swap every use of one tile for another, on one layer or all tile layers, optionally only in a region.",
     inputSchema: {
       type: "object",
-      properties: { map: mapArg, from: tileArg, to: tileArg, layer: layerArg, region: rectArg("Only inside [x, y, width, height] in cells"), keepFlips: S("boolean", "Keep each cell's flips"), ...flipProps, dryRun: dryRunArg },
+      properties: { map: mapArg, from: tileArg, to: tileArg, layer: layerArg, region: rectArg("Only inside [x, y, width, height] in cells"), keepFlips: S("boolean", "Keep each cell's flips"), ...flipProps, force: S("boolean", "Include locked layers"), dryRun: dryRunArg },
       required: ["from", "to"],
     },
     run: (a) => text(edit(a, (tm) => ops.replaceTiles(tm, a))),
@@ -224,7 +268,7 @@ const tools = [
       type: "object",
       properties: {
         map: mapArg, layer: layerArg, terrain: S("string", "Terrain name (or its number in the set)"), terrainSet: S("string", "Terrain set name, if several have that terrain"),
-        ...shapeProps, seed: S("integer", "Changes which tile variants are picked"), fillEmpty: S("boolean", "Also put transitions on empty neighbouring cells"), dryRun: dryRunArg,
+        ...shapeProps, seed: S("integer", "Changes which tile variants are picked"), fillEmpty: S("boolean", "Also put transitions on empty neighbouring cells"), force: S("boolean", "Paint even if the layer is locked"), dryRun: dryRunArg,
       },
       required: ["layer", "terrain"],
     },
@@ -244,6 +288,7 @@ const tools = [
         width: S("number", "Width px"), height: S("number", "Height px"), rotation: S("number", "Degrees clockwise"),
         points: S("array", "Polygon/polyline points [[x, y], ...] relative to the object", { items: { type: "array", items: { type: "number" } } }),
         text: S("string", "Text for text objects"), pixelSize: S("integer", "Font size"), color: S("string", "Text colour #rrggbb"), wrap: S("boolean", "Wrap text"),
+        halign: S("string", "Text alignment", { enum: ["left", "center", "right", "justify"] }), valign: S("string", "Text vertical alignment", { enum: ["top", "center", "bottom"] }),
         visible: S("boolean", "Visible (default true)"), properties: propsArg, ...flipProps, dryRun: dryRunArg,
       },
       required: ["layer"],
@@ -296,6 +341,7 @@ const tools = [
         above: S("string", "Put it just above this layer"), below: S("string", "Put it just below this layer"), parent: S("string", "Inside this group"),
         class: S("string", "Layer class"), opacity: S("number", "0-1"), visible: S("boolean", "Visible"), color: S("string", "Object layer colour"),
         image: S("string", "Image for image layers"), repeatX: S("boolean", "Repeat image horizontally"), repeatY: S("boolean", "Repeat image vertically"),
+        index: S("integer", "Position among its siblings (0 = bottom), instead of above/below"),
         properties: propsArg, dryRun: dryRunArg,
       },
       required: ["name"],
@@ -404,7 +450,7 @@ function handle(msg) {
       if (tool && tool.edit && !ops) return reply({ content: [{ type: "text", text: `${tool.name} is part of the full edition of Tiled MCP (tiles, terrain, objects, layers, undo): ${STORE_URL}` }], isError: true });
       if (!tool) return fail(-32602, `Unknown tool ${params && params.name}`);
       try {
-        return reply({ content: toContent(tool.run(params.arguments || {})) });
+        return reply({ content: toContent(tool.run(checkArgs(tool, params.arguments || {}))) });
       } catch (e) {
         return reply({ content: [{ type: "text", text: "Error: " + e.message }], isError: true });
       }

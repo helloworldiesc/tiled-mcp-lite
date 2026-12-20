@@ -72,7 +72,8 @@ class TiledMap {
       if (lower.length === 1) l = lower[0];
     }
     if (!l) throw new Error(`No layer "${ref}". Layers: ${all.map((x) => `${this.layerPath(x)} (${x.type})`).join(", ")}`);
-    if (type && l.type !== type) throw new Error(`Layer "${this.layerPath(l)}" is a ${l.type}, not a ${type}`);
+    const kind = (t) => ({ tilelayer: "a tile layer", objectgroup: "an object layer", imagelayer: "an image layer", group: "a group" })[t] || t;
+    if (type && l.type !== type) throw new Error(`Layer "${this.layerPath(l)}" is ${kind(l.type)}, not ${kind(type)}`);
     return l;
   }
 

@@ -9,7 +9,7 @@ function summary(tm) {
   const m = tm.m;
   const lines = [];
   lines.push(`Map ${path.basename(tm.file)} (${tm.format.toUpperCase()}${m.tiledversion ? `, saved by Tiled ${m.tiledversion}` : ""})`);
-  lines.push(`${m.orientation}${m.orientation === "hexagonal" ? ` (side ${m.hexsidelength}, stagger ${m.staggeraxis}/${m.staggerindex})` : m.orientation === "staggered" ? ` (stagger ${m.staggeraxis}/${m.staggerindex})` : ""}, ${m.infinite ? "infinite" : `${m.width}x${m.height} tiles`}, tiles ${m.tilewidth}x${m.tileheight}px${m.infinite ? "" : ` (${m.width * m.tilewidth}x${m.height * m.tileheight}px)`}, render order ${m.renderorder}`);
+  lines.push(`${m.orientation}${m.orientation === "hexagonal" ? ` (side ${m.hexsidelength || 0}, stagger ${m.staggeraxis || "y"}/${m.staggerindex || "odd"})` : m.orientation === "staggered" ? ` (stagger ${m.staggeraxis || "y"}/${m.staggerindex || "odd"})` : ""}, ${m.infinite ? "infinite" : `${m.width}x${m.height} tiles`}, tiles ${m.tilewidth}x${m.tileheight}px${m.infinite ? "" : ` (${m.width * m.tilewidth}x${m.height * m.tileheight}px)`}, render order ${m.renderorder}`);
   if (m.class) lines.push(`Class: ${m.class}`);
   if (m.backgroundcolor) lines.push(`Background: ${m.backgroundcolor}`);
   if ((m.properties || []).length) lines.push(`Properties: ${propText(m.properties)}`);

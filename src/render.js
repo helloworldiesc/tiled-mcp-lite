@@ -15,7 +15,7 @@ function argb(hex, fallback) {
 /** Where a tile's image comes from: { img, sx, sy, w, h } or null. */
 function tileImage(tm, t, missing) {
   const ts = t.ts;
-  if (!ts) return null;
+  if (!ts) { if (t.ref && t.ref.source) missing.add(t.ref.source); return null; }
   if (ts.isCollection) {
     const tile = ts.tiles.get(t.local);
     if (!tile || !tile.image) return null;
@@ -122,14 +122,14 @@ function drawTileLayer(c, tm, l, geo, b, missing, opts, ch) {
     if (!t) continue;
     const src = tileImage(tm, t, missing);
     const p = geo.cell(x, y);
-    const off = t.ts.tileoffset || { x: 0, y: 0 };
+    const off = (t.ts && t.ts.tileoffset) || { x: 0, y: 0 };
     if (!src) {
       c.rect(p.x + ch.x, p.y + ch.y, m.tilewidth, m.tileheight, [255, 0, 255], 120 * ch.op);
       continue;
     }
     let w = src.w, h = src.h;
     if (t.flipD) [w, h] = [h, w];
-    if (t.ts.tilerendersize === "grid") { w = m.tilewidth; h = m.tileheight; }
+    if (t.ts && t.ts.tilerendersize === "grid") { w = m.tilewidth; h = m.tileheight; }
     // tiles are drawn with their bottom-left corner on the cell's bottom-left corner
     const dx = p.x + off.x + ch.x;
     const dy = p.y + m.tileheight - h + off.y + ch.y;
@@ -288,7 +288,8 @@ function renderMap(tm, opts = {}) {
   const missing = new Set(), labels = [];
   drawLayers(c, tm, m.layers, geo2, b, missing, opts, labels);
   const maxDim = Math.max(W, H);
-  const scale = opts.scale || (maxDim < 800 ? Math.max(1, Math.floor(1600 / maxDim)) : Math.min(1, 1600 / maxDim));
+  // a requested zoom is honoured up to a 4096px picture (bigger images are slow and most clients reject them)
+  const scale = opts.scale > 0 ? Math.min(opts.scale, 4096 / maxDim) : (maxDim < 800 ? Math.max(1, Math.floor(1600 / maxDim)) : Math.min(1, 1600 / maxDim));
   let out = scale === 1 ? c : c.scaled(scale);
   // text objects: their text, clipped to the box (an approximation of the real font)
   for (const t of labels.filter((l) => l.inside)) {
@@ -318,7 +319,8 @@ function renderTileset(tm, ref, opts = {}) {
   const rows = Math.ceil(count / cols);
   const cw = ts.isCollection ? Math.max(...[...ts.tiles.values()].map((t) => (t.image && t.image.width) || ts.tilewidth || 32)) : ts.tilewidth;
   const chh = ts.isCollection ? Math.max(...[...ts.tiles.values()].map((t) => (t.image && t.image.height) || ts.tileheight || 32)) : ts.tileheight;
-  const scale = opts.scale || Math.max(1, Math.min(4, Math.floor(1400 / Math.max(cols * cw, 1))));
+  const auto = Math.max(1, Math.min(4, Math.floor(1400 / Math.max(cols * cw, 1))));
+  const scale = opts.scale > 0 ? Math.max(1, Math.min(Math.round(opts.scale), Math.floor(4096 / Math.max(cols * cw, rows * chh, 1)) || 1)) : auto;
   const pad = 1;
   const c = new Canvas(cols * (cw * scale + pad) + pad, rows * (chh * scale + pad + 9) + pad);
   c.fill([30, 30, 38]);

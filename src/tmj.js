@@ -443,7 +443,7 @@ function loadTmj(file) {
     const ref = { firstgid: t.firstgid || 1, _json: t };
     if (t.source !== undefined) {
       ref.source = t.source;
-      try { ref.ts = loadAnyTileset(path.resolve(dir, t.source)); } catch (e) { ref.error = e.message; ref.ts = null; }
+      try { ref.ts = loadAnyTileset(path.resolve(dir, t.source)); } catch (e) { ref.error = e.code === "ENOENT" ? `file not found (${path.resolve(dir, t.source)})` : e.message; ref.ts = null; }
     } else ref.ts = tsFromJson(t, dir);
     m.tilesets.push(ref);
   }

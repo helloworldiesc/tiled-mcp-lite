@@ -518,7 +518,7 @@ function loadTmx(file) {
     const ref = { firstgid: te.num("firstgid", 1), _el: te };
     if (te.get("source") !== undefined) {
       ref.source = te.get("source");
-      try { ref.ts = require("./tmj").loadAnyTileset(path.resolve(dir, ref.source)); } catch (e) { ref.error = e.message; ref.ts = null; }
+      try { ref.ts = require("./tmj").loadAnyTileset(path.resolve(dir, ref.source)); } catch (e) { ref.error = e.code === "ENOENT" ? `file not found (${path.resolve(dir, ref.source)})` : e.message; ref.ts = null; }
     } else ref.ts = readTilesetEl(te, dir);
     m.tilesets.push(ref);
   }
